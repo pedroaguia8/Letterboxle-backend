@@ -49,7 +49,7 @@ Tests use their own variable, `TEST_DB_URL` (in `.env` locally, set by `ci.yml` 
 - "Eligible" means every hint column (`tagline`, `genres`, `director`, `actor1`, `actor2`, `year`, `poster_path`) is non-null **and** `adult`/`video` are not true. That filter is duplicated by hand in `PickRandomUnusedMovie` and `CountEligibleUnusedMovies` (and the adult/video part in `ListAllMovies`) in `sql/queries/movies.sql`, so change all of them together.
 - The `movie_of_the_day` table maps a date to a `movies.id` (unique, so a movie is never reused); there's currently no support for playing past days (`GetMovieOfTheDay` rejects any date param other than `"today"`). "Today" is the UTC date.
 - `movies.genres` and the other nested TMDB fields (`credits_cast`, `credits_crew`, `production_companies`, `belongs_to_collection`, etc.) are JSONB columns holding TMDB's raw objects verbatim. `handlers.genreNames` unpacks `genres` into a `[]string` of names for the API DTO; ids stay in the DB unused for now, kept for future filtering.
-- `GET /api/movies` (`ListMovies`) returns the full lightweight movie list (id, title, year) with a `Cache-Control` header, for the frontend to fetch once and filter client-side; there's no server-side search endpoint anymore.
+- `GET /api/movies` (`ListMovies`) returns the full lightweight movie list (id, title, year) with a `Cache-Control` header, for the frontend to fetch once and filter client-side; there's no server-side search endpoint.
 
 ## Migrations
 
@@ -67,11 +67,11 @@ Tests use their own variable, `TEST_DB_URL` (in `.env` locally, set by `ci.yml` 
 
 ## Git workflow
 
-- Two long-lived branches: `dev` (integration) and `main` (prod). Every change goes on a short-lived branch cut from `dev` and into `dev` through a PR (`gh pr create --base dev`, since `main` stays the default branch). Never push directly to either.
+- Two long-lived branches: `dev` (integration) and `main` (prod). Every change goes on a short-lived branch cut from `dev` and into `dev` through a PR (`gh pr create --base dev`, since `main` stays the default branch). Never push commits directly to either; the only direct push is the release fast-forward below.
 - GitHub rulesets (Settings → Rules → Rulesets, no bypass actors) enforce this. Both branches block deletion and force pushes, require linear history, and require the `Tests` and `Style` checks to have passed on the pushed commit. `dev` also requires a PR (0 approvals, rebase merge only). `main` deliberately has no PR rule, since the release fast-forward is a direct push. It still goes through because the commit already passed CI on `dev`.
 - Merge PRs into `dev` with a rebase merge (linear history, no merge commits), and delete the branch once it's merged.
 - `dev` doesn't deploy anywhere; it only runs CI. Releasing is a separate, deliberate step, done only when asked: open a PR from `dev` into `main` (so CI runs on it), then merge it by fast-forwarding, `git push origin dev:main` (GitHub marks the PR merged). Don't use any GitHub merge button for `dev` → `main`: they all rewrite or add commits, so `main` would diverge from `dev`. Merging to `main` deploys to prod. Never commit to `main` anything that isn't already on `dev`, so the fast-forward always works.
 - Renovate (Mend GitHub App, config in `renovate.json`) opens dependency PRs into `dev`, ordinary updates only on the schedule set there (security updates ignore it): it reads its config from `main` (so config changes only apply after a release) and scans `dev`'s files because of `baseBranchPatterns`. If `dev` is ever retired, change `baseBranchPatterns` in the same change, or Renovate silently stops. Dependabot only alerts (it scans `main`, so an open alert means the vulnerable version is live); its security and version update PRs stay off.
-- When a Renovate `security` PR merges into `dev`, release to `main` right away instead of waiting for the next release.
+- When a Renovate `security` PR merges into `dev`, propose releasing to `main` right away instead of waiting for the next release, but still ask before releasing.
 - Don't leave branches lying around. If one exists, check whether it's already in `dev` (`git log dev..<branch>`) and either open a PR for it or delete it. Exception: `renovate/*` branches belong to Renovate, which deletes them itself when their PRs merge or close, so leave them alone.
 - The same rules apply to the frontend repo (`../Letterboxle-frontend`).
